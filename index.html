@@ -114,8 +114,8 @@ nav{right:5%}#ready{top:36%}#footer{bottom:6vh;font-size:12px;letter-spacing:.08
 #countdown b{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:1.5em;letter-spacing:.08em;color:#f4fffc;font-variant-numeric:tabular-nums}
 #countdown.arrived{letter-spacing:.22em;color:#f4fffc}
 #go{animation:breathe 2.6s ease-in-out infinite}
-@keyframes breathe{0%,100%{box-shadow:0 0 18px #6ff5e066,inset 0 0 5px #fff}50%{box-shadow:0 0 34px #6ff5e0cc,0 0 64px #ff9fd255,inset 0 0 7px #fff}}
-.note{margin:1.1em 0 0;font-size:clamp(12px,1.02vw,18px);letter-spacing:.28em;color:#b9fff2;opacity:.72;text-shadow:0 0 10px #6fffe066}
+@keyframes breathe{0%,100%{box-shadow:0 0 18px var(--breatheA,#6ff5e066),inset 0 0 5px #fff}50%{box-shadow:0 0 34px var(--breatheB,#6ff5e0cc),0 0 64px var(--breatheC,#ff9fd255),inset 0 0 7px #fff}}
+.note{margin:1.1em 0 0;font-size:clamp(12px,1.02vw,18px);letter-spacing:.28em;color:#b9fff2;opacity:.72;text-shadow:var(--noteShadow,0 0 10px #6fffe066)}
 @supports ((-webkit-background-clip:text) or (background-clip:text)){
  .subtitle span{background:linear-gradient(90deg,#9ff5e6 0%,#f4fffc 26%,#ffc2ec 50%,#c9b6ff 74%,#9ff5e6 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;animation:sheen 5.2s linear infinite}
 }
@@ -1285,7 +1285,7 @@ function applyDynamicThemeUI(g, th) {
   } else {
     const u = THEMES_UI[t] || THEMES_UI[4];
     st.textContent =
-      'body[data-theme="' + t + '"]{--gold:' + u.gold + ';--accent:' + u.accent + ';--accent-soft:' + u.accentSoft + ';--accent-text:' + u.accentText + ';--chip-border:' + u.chipBorder + ';--panel-bg:' + u.panelBg + ';--panel-solid:' + u.panelSolid + ';}' +
+      'body[data-theme="' + t + '"]{--gold:' + u.gold + ';--accent:' + u.accent + ';--accent-soft:' + u.accentSoft + ';--accent-text:' + u.accentText + ';--chip-border:' + u.chipBorder + ';--panel-bg:' + u.panelBg + ';--panel-solid:' + u.panelSolid + ';--breatheA:' + u.glow + ';--breatheB:' + u.glow + ';--breatheC:' + u.chipBorder + ';--noteShadow:0 0 10px ' + u.glow + ';}' +
       'body[data-theme="' + t + '"] .gold,body[data-theme="' + t + '"] .btnPrimary,body[data-theme="' + t + '"] #go{background:linear-gradient(135deg,' + u.gold + ' 0%,' + u.accentSoft + ' 52%,' + u.accent + ' 100%);color:' + u.btnInk + ';box-shadow:0 0 22px ' + u.glow + ';}' +
       'body[data-theme="' + t + '"] h2{text-shadow:0 0 18px ' + u.glow + ';}' +
       'body[data-theme="' + t + '"] #countdown{border-color:' + u.chipBorder + ';color:' + u.accentText + ';background:' + u.cdBg + ';box-shadow:0 0 18px ' + u.glow + ';}' +
