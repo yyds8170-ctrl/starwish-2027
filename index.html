@@ -310,6 +310,8 @@ body[data-theme="2"] .riverTab.active{color:#2c0d24}
 .gateEyeBtn{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:10px;background:transparent;color:var(--gold);opacity:.82;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .gateEyeBtn:hover{opacity:1;background:rgba(255,255,255,.06)}
 .gateEyeBtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.gatePwdHintBox{display:flex;align-items:flex-start;gap:8px;text-align:left;font-size:13.5px;line-height:1.55;color:var(--gold);background:rgba(125,245,226,.08);border:1px solid rgba(125,245,226,.24);border-radius:12px;padding:8px 12px;margin:0 0 10px;overflow-wrap:anywhere;word-break:break-word}
+.gateHintTag{flex:none;font-size:11px;line-height:1.6;padding:1px 7px;border-radius:99px;background:rgba(125,245,226,.16);color:var(--accent);margin-top:1px;letter-spacing:.06em}
 #gateSubmit{width:100%;min-height:50px;padding:12px 20px;font-size:17px;letter-spacing:.16em}
 #gateSubmit:disabled{opacity:.65;cursor:wait}
 #gateError{min-height:1.4em;margin:12px 0 0;font-size:13.5px;color:#ffb8d2}
@@ -467,6 +469,7 @@ body[data-theme="2"] .riverTab.active{color:#2c0d24}
     <p id="gateSub"></p>
     <form id="gateForm" autocomplete="off">
       <label for="gatePwd">开启口令</label>
+      <div class="gatePwdHintBox" id="gateHintBox" hidden><span class="gateHintTag">提示</span><span id="gateHintText"></span></div>
       <div class="gatePwdWrap">
         <input type="text" id="gatePwd" maxlength="64" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" data-autofocus aria-describedby="gateSub">
         <button type="button" class="gateEyeBtn" id="gatePwdEye" aria-label="显示口令" aria-pressed="false" title="显示口令"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.4-6.8 9.5-6.8 9.5 6.8 9.5 6.8-3.4 6.8-9.5 6.8S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path class="gateEyeSlash" style="display:none" d="M4 4l16 16"/></svg></button>
@@ -735,6 +738,13 @@ const SWToken = (() => {
     const master = new Uint8Array(masterBuf);
     return { enc: sha(cat(master, ENC_DOMAIN)), mac: sha(cat(master, MAC_DOMAIN)) };
   }
+  function cleanPwdHint(v) {
+    return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  }
+  function peekPwdHint(token) {
+    const env = parseV2Envelope(token);
+    return env && env.hint ? env.hint : '';
+  }
   async function encodeV2(fields, password) {
     const pw = cleanPassword(password);
     if (pw.length < 1) throw new Error('empty-password');
@@ -744,15 +754,25 @@ const SWToken = (() => {
     const salt = randBytes(16), nonce = randBytes(12);
     const keys = await v2Keys(pw, salt);
     const cipher = xorBytes(plain, keys.enc, nonce);
-    const tag = sha(cat(keys.mac, nonce, cipher)).slice(0, 16);
+    const hint = cleanPwdHint(fields && fields.pwdHint);
+    const hintBytes = hint ? new TextEncoder().encode(hint) : null;
+    const tag = sha(hintBytes && hintBytes.length ? cat(keys.mac, hintBytes, nonce, cipher) : cat(keys.mac, nonce, cipher)).slice(0, 16);
+    if (hintBytes && hintBytes.length) return 'v2.' + b64e(cat(salt, nonce, tag, cipher)) + '.' + b64e(hintBytes);
     return 'v2.' + b64e(cat(salt, nonce, tag, cipher));
   }
   function parseV2Envelope(token) {
     if (typeof token !== 'string' || token.length > 8000) return null;
-    const m = /^v2\.([A-Za-z0-9_-]+)$/.exec(token); if (!m) return null;
+    const m = /^v2\.([A-Za-z0-9_-]+)(?:\.([A-Za-z0-9_-]+))?$/.exec(token); if (!m) return null;
     try {
-      const b = b64d(m[1]); if (b.length < 45) return null;
-      return { salt: b.slice(0, 16), nonce: b.slice(16, 28), tag: b.slice(28, 44), cipher: b.slice(44) };
+      let hint = '', hintBytes = null;
+      if (m[2]) {
+        hintBytes = b64d(m[2]);
+        if (!hintBytes || hintBytes.length < 1 || hintBytes.length > 160) return null;
+        hint = new TextDecoder('utf-8', { fatal: true }).decode(hintBytes);
+        if (!hint || cleanPwdHint(hint) !== hint) return null;
+      }
+      const b = b64d(m[1]); if (!b || b.length < 45) return null;
+      return { salt: b.slice(0, 16), nonce: b.slice(16, 28), tag: b.slice(28, 44), cipher: b.slice(44), hint, hintBytes };
     } catch (e) { return null; }
   }
   async function decryptV2(token, password, nowMs) {
@@ -762,7 +782,7 @@ const SWToken = (() => {
     if (!pw) return { status: 'wrong' };
     try {
       const keys = await v2Keys(pw, env.salt);
-      const exp = sha(cat(keys.mac, env.nonce, env.cipher));
+      const exp = sha(env.hintBytes && env.hintBytes.length ? cat(keys.mac, env.hintBytes, env.nonce, env.cipher) : cat(keys.mac, env.nonce, env.cipher));
       let diff = 0; for (let i = 0; i < 16; i++) diff |= exp[i] ^ env.tag[i];
       if (diff !== 0) return { status: 'wrong' };
       const plain = xorBytes(env.cipher, keys.enc, env.nonce);
@@ -796,7 +816,7 @@ const SWToken = (() => {
   return {
     sha, cat, b64e, b64d, cleanField, cleanNote, cleanPassword, graphemes,
     encodeV1, decodeV1Legacy, giftFromV1Token, buildPayloadFromFields,
-    encodeV2, decryptV2, parseV2Envelope, defaultGift, giftFromFields, cleanOverrides, V2_ITERS
+    encodeV2, decryptV2, parseV2Envelope, cleanPwdHint, peekPwdHint, defaultGift, giftFromFields, cleanOverrides, V2_ITERS
   };
 })();
 
@@ -2924,6 +2944,9 @@ function showPasswordGate(rawToken, onOk) {
     if (eye) { eye.setAttribute('aria-pressed', shown ? 'true' : 'false'); eye.setAttribute('aria-label', shown ? '隐藏口令' : '显示口令'); eye.title = shown ? '隐藏口令' : '显示口令'; }
   };
   setReveal(false);
+  const _hb = $('#gateHintBox'), _ht = $('#gateHintText');
+  const _rawHint = (typeof SWToken.peekPwdHint === 'function') ? SWToken.peekPwdHint(rawToken) : '';
+  if (_hb && _ht) { if (_rawHint) { _ht.textContent = _rawHint; _hb.hidden = false; } else { _ht.textContent = ''; _hb.hidden = true; } }
   if (window.CSS && !CSS.supports('-webkit-text-security', 'disc')) {
     inp.classList.add('gatePwdShown');
     if (eye) eye.style.display = 'none';
