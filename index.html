@@ -304,7 +304,12 @@ body[data-theme="2"] .riverTab.active{color:#2c0d24}
 #gateTitle{margin:0 0 12px;font-size:23px;letter-spacing:.08em;color:var(--gold);line-height:1.45}
 #gateSub{margin:0 auto 22px;font-size:14px;line-height:1.75;color:var(--accent-text);max-width:340px}
 #gateForm label{display:block;text-align:left;font-size:13px;color:var(--accent-text);margin-bottom:8px;letter-spacing:.1em}
-#gatePwd{width:100%;min-height:50px;border-radius:14px;border:1px solid var(--chip-border);background:rgba(0,0,0,.25);padding:0 16px;font-size:18px;color:var(--gold);letter-spacing:.12em;margin-bottom:14px;user-select:text;-webkit-user-select:text}
+.gatePwdWrap{position:relative;margin-bottom:14px}
+#gatePwd{box-sizing:border-box;width:100%;min-height:50px;border-radius:14px;border:1px solid var(--chip-border);background:rgba(0,0,0,.25);padding:0 52px 0 16px;font-size:18px;color:var(--gold);letter-spacing:.12em;margin-bottom:0;user-select:text;-webkit-user-select:text;-webkit-text-security:disc}
+#gatePwd.gatePwdShown{-webkit-text-security:none}
+.gateEyeBtn{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:10px;background:transparent;color:var(--gold);opacity:.82;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.gateEyeBtn:hover{opacity:1;background:rgba(255,255,255,.06)}
+.gateEyeBtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #gateSubmit{width:100%;min-height:50px;padding:12px 20px;font-size:17px;letter-spacing:.16em}
 #gateSubmit:disabled{opacity:.65;cursor:wait}
 #gateError{min-height:1.4em;margin:12px 0 0;font-size:13.5px;color:#ffb8d2}
@@ -462,7 +467,10 @@ body[data-theme="2"] .riverTab.active{color:#2c0d24}
     <p id="gateSub"></p>
     <form id="gateForm" autocomplete="off">
       <label for="gatePwd">开启口令</label>
-      <input type="password" id="gatePwd" maxlength="32" autocomplete="off" data-autofocus>
+      <div class="gatePwdWrap">
+        <input type="text" id="gatePwd" maxlength="64" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" data-autofocus aria-describedby="gateSub">
+        <button type="button" class="gateEyeBtn" id="gatePwdEye" aria-label="显示口令" aria-pressed="false" title="显示口令"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.4-6.8 9.5-6.8 9.5 6.8 9.5 6.8-3.4 6.8-9.5 6.8S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path class="gateEyeSlash" style="display:none" d="M4 4l16 16"/></svg></button>
+      </div>
       <button type="submit" id="gateSubmit" class="gold">开启星河</button>
       <p id="gateError" role="alert"></p>
     </form>
@@ -2908,6 +2916,29 @@ function showPasswordGate(rawToken, onOk) {
   $('#gateSub').textContent = '这束星光加了口令保护，输入正确才能看见名字与祝福';
   $('#gateForm').hidden = false; $('#gateClock').hidden = true; $('#gateFallback').hidden = true;
   $('#gateError').textContent = ''; const inp = $('#gatePwd'); inp.value = '';
+  $('#gateSub').textContent = '支持中文或英文口令（注意区分大小写），输入正确才能看见名字与祝福';
+  const eye = $('#gatePwdEye'), slash = eye ? eye.querySelector('.gateEyeSlash') : null;
+  const setReveal = shown => {
+    inp.classList.toggle('gatePwdShown', !!shown);
+    if (slash) slash.style.display = shown ? '' : 'none';
+    if (eye) { eye.setAttribute('aria-pressed', shown ? 'true' : 'false'); eye.setAttribute('aria-label', shown ? '隐藏口令' : '显示口令'); eye.title = shown ? '隐藏口令' : '显示口令'; }
+  };
+  setReveal(false);
+  if (window.CSS && !CSS.supports('-webkit-text-security', 'disc')) {
+    inp.classList.add('gatePwdShown');
+    if (eye) eye.style.display = 'none';
+    $('#gateSub').textContent = '当前浏览器不支持圆点遮罩，口令文字将直接显示，输入时注意保护隐私';
+  }
+  if (!window.__gateImeBound) {
+    window.__gateImeBound = true;
+    if (eye) {
+      eye.addEventListener('pointerdown', e => e.preventDefault());
+      eye.addEventListener('click', e => { e.preventDefault(); setReveal(!inp.classList.contains('gatePwdShown')); inp.focus({ preventScroll: true }); });
+    }
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+  }
   Modal.open($('#vaultGate'), { locked: true });
   setTimeout(() => inp.focus({ preventScroll: true }), 80);
   const form = $('#gateForm');
@@ -2928,6 +2959,7 @@ function showPasswordGate(rawToken, onOk) {
         $('#gateFallbackBtn').onclick = () => { closeTimeGate(); applyGift(SWToken.defaultGift(), ''); finishBootToReady(); };
         return;
       } else if (r.status === 'ok') {
+        inp.value = '';
         closeTimeGate();
         SW_UNLOCKED = true;
         applyGift(r.gift, rawToken);
